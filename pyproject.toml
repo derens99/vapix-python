@@ -23,6 +23,7 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Multimedia :: Video :: Capture",
     "Topic :: Software Development :: Libraries",
 ]
@@ -31,15 +32,30 @@ dependencies = ["requests>=2.28"]
 [project.urls]
 Homepage = "https://github.com/derens99/vapix-python"
 Issues = "https://github.com/derens99/vapix-python/issues"
+Changelog = "https://github.com/derens99/vapix-python/blob/master/CHANGELOG.md"
 
 [dependency-groups]
-dev = ["pytest>=7", "ruff>=0.4"]
+dev = [
+    "mypy>=1.10; python_version >= '3.10'",
+    "pytest>=7",
+    "ruff>=0.4",
+    "types-requests>=2.28; python_version >= '3.10'",
+]
 
 [tool.hatch.version]
 path = "src/vapix_python/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/vapix_python"]
+
+[tool.mypy]
+python_version = "3.10"
+warn_unused_configs = true
+disallow_untyped_defs = true
+check_untyped_defs = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_unused_ignores = true
 
 [tool.ruff]
 line-length = 100

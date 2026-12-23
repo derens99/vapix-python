@@ -46,9 +46,7 @@ def test_parse_key_value_raises_for_error_body():
 
 
 def test_parse_key_value_does_not_confuse_error_parameter():
-    assert parse_key_value("root.Brand.ErrorMessage=none") == {
-        "root.Brand.ErrorMessage": "none"
-    }
+    assert parse_key_value("root.Brand.ErrorMessage=none") == {"root.Brand.ErrorMessage": "none"}
 
 
 def test_parse_preset_list_selects_camera_section():

@@ -26,7 +26,10 @@ def test_secure_port_and_basic_auth():
 
 @pytest.mark.parametrize(
     ("host", "expected"),
-    [("2001:db8::1", "http://[2001:db8::1]/axis-cgi"), ("cam.local:8080", "http://cam.local:8080/axis-cgi")],
+    [
+        ("2001:db8::1", "http://[2001:db8::1]/axis-cgi"),
+        ("cam.local:8080", "http://cam.local:8080/axis-cgi"),
+    ],
 )
 def test_host_normalization(host, expected):
     with VapixAPI(host, "root", "secret") as api:

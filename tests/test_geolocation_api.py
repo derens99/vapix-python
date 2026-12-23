@@ -44,8 +44,10 @@ NESTED_ERROR_RESPONSE = """<GeolocationResponse>
 
 
 def get_response(fields: str) -> str:
-    return f"<GeolocationResponse><Success><GetSuccess><Location>{fields}</Location>" \
+    return (
+        f"<GeolocationResponse><Success><GetSuccess><Location>{fields}</Location>"
         "</GetSuccess></Success></GeolocationResponse>"
+    )
 
 
 def test_get_position_parses_official_namespaced_schema(api, fake_session):
@@ -204,9 +206,7 @@ def test_set_position_sends_formatted_partial_update(api, fake_session):
     assert "text" not in fake_session.last["data"]
 
 
-def test_set_position_formats_negative_longitude_and_includes_requested_fields(
-    api, fake_session
-):
+def test_set_position_formats_negative_longitude_and_includes_requested_fields(api, fake_session):
     fake_session.queue("")
 
     api.geolocation.set_position(lon=-71.0589, heading=45, text="roof")

@@ -59,15 +59,11 @@ class PTZControl:
         payload.update(params)
         response = self.api._request_text(endpoint, method="GET", params=payload)
         if error := is_error_body(response):
-            raise VapixResponseError(
-                f"PTZ command rejected by camera: {error}", body=response
-            )
+            raise VapixResponseError(f"PTZ command rejected by camera: {error}", body=response)
         return response
 
     @staticmethod
-    def _with_camera(
-        params: Mapping[str, Any], camera: int | None
-    ) -> dict[str, Any]:
+    def _with_camera(params: Mapping[str, Any], camera: int | None) -> dict[str, Any]:
         payload = dict(params)
         if camera is not None:
             payload["camera"] = validate_int_range(camera, "camera", 1)
@@ -85,17 +81,11 @@ class PTZControl:
             raise ValueError(f"{label} must be a non-empty string")
         return name
 
-    def _live_command(
-        self, params: Mapping[str, Any], camera: int | None = None
-    ) -> str:
+    def _live_command(self, params: Mapping[str, Any], camera: int | None = None) -> str:
         return self._command(self._with_camera(params, camera))
 
-    def _config_command(
-        self, params: Mapping[str, Any], camera: int | None = None
-    ) -> str:
-        return self._command(
-            self._with_camera(params, camera), endpoint=_PTZ_CONFIG_ENDPOINT
-        )
+    def _config_command(self, params: Mapping[str, Any], camera: int | None = None) -> str:
+        return self._command(self._with_camera(params, camera), endpoint=_PTZ_CONFIG_ENDPOINT)
 
     # Queries
     def get_position(self, *, camera: int | None = None) -> PTZPosition:
@@ -121,9 +111,7 @@ class PTZControl:
                 return True
             if normalized == "off":
                 return False
-            raise VapixResponseError(
-                f"Invalid PTZ {key} value: {values[key]!r}", body=response
-            )
+            raise VapixResponseError(f"Invalid PTZ {key} value: {values[key]!r}", body=response)
 
         def optional_integer(key: str) -> int | None:
             if key not in values:
@@ -156,9 +144,7 @@ class PTZControl:
         resolved_camera = self.api.camera
         if camera is not None:
             resolved_camera = validate_int_range(camera, "camera", 1)
-        response = self._live_command(
-            {"query": "presetposall", "camera": resolved_camera}
-        )
+        response = self._live_command({"query": "presetposall", "camera": resolved_camera})
         return parse_preset_list(response, camera=resolved_camera)
 
     def get_speed(self, *, camera: int | None = None) -> int:
@@ -241,9 +227,7 @@ class PTZControl:
             camera,
         )
 
-    def continuous_pantilt(
-        self, pan: int, tilt: int, *, camera: int | None = None
-    ) -> None:
+    def continuous_pantilt(self, pan: int, tilt: int, *, camera: int | None = None) -> None:
         """Start continuous pan and tilt movement."""
         pan = validate_int_range(pan, "pan", -100, 100)
         tilt = validate_int_range(tilt, "tilt", -100, 100)
@@ -264,18 +248,14 @@ class PTZControl:
         iris = validate_int_range(iris, "iris", -100, 100)
         self._live_command({"continuousirismove": iris}, camera)
 
-    def continuous_brightness(
-        self, brightness: int, *, camera: int | None = None
-    ) -> None:
+    def continuous_brightness(self, brightness: int, *, camera: int | None = None) -> None:
         """Start continuous brightness adjustment."""
         brightness = validate_int_range(brightness, "brightness", -100, 100)
         self._live_command({"continuousbrightnessmove": brightness}, camera)
 
     def stop(self, *, camera: int | None = None) -> None:
         """Stop continuous pan, tilt, and zoom movement."""
-        self._live_command(
-            {"continuouspantiltmove": "0,0", "continuouszoommove": 0}, camera
-        )
+        self._live_command({"continuouspantiltmove": "0,0", "continuouszoommove": 0}, camera)
 
     def center_move(
         self,
@@ -298,9 +278,7 @@ class PTZControl:
         camera: int | None = None,
     ) -> None:
         """Center on image coordinates and zoom by a relative factor."""
-        self._live_command(
-            {"areazoom": f"{x},{y},{zoom}", **self._speed(speed)}, camera
-        )
+        self._live_command({"areazoom": f"{x},{y},{zoom}", **self._speed(speed)}, camera)
 
     def move(
         self,
@@ -313,9 +291,7 @@ class PTZControl:
         direction = self._name(direction, "direction")
         self._live_command({"move": direction, **self._speed(speed)}, camera)
 
-    def go_home(
-        self, *, speed: int | None = None, camera: int | None = None
-    ) -> None:
+    def go_home(self, *, speed: int | None = None, camera: int | None = None) -> None:
         """Recall the home position."""
         self._live_command({"move": "home", **self._speed(speed)}, camera)
 
@@ -334,9 +310,7 @@ class PTZControl:
     ) -> None:
         """Recall a server preset by name."""
         name = self._name(name)
-        self._live_command(
-            {"gotoserverpresetname": name, **self._speed(speed)}, camera
-        )
+        self._live_command({"gotoserverpresetname": name, **self._speed(speed)}, camera)
 
     def goto_preset_no(
         self,
@@ -347,9 +321,7 @@ class PTZControl:
     ) -> None:
         """Recall a server preset by number."""
         number = validate_int_range(number, "preset_number", 1)
-        self._live_command(
-            {"gotoserverpresetno": number, **self._speed(speed)}, camera
-        )
+        self._live_command({"gotoserverpresetno": number, **self._speed(speed)}, camera)
 
     def goto_device_preset(
         self,
@@ -360,14 +332,10 @@ class PTZControl:
     ) -> None:
         """Recall a device-specific preset."""
         number = validate_int_range(number, "preset_number", 1)
-        self._live_command(
-            {"gotodevicepreset": number, **self._speed(speed)}, camera
-        )
+        self._live_command({"gotodevicepreset": number, **self._speed(speed)}, camera)
 
     # Optical and imaging controls
-    def _set_level(
-        self, parameter: str, level: int, camera: int | None = None
-    ) -> None:
+    def _set_level(self, parameter: str, level: int, camera: int | None = None) -> None:
         level = validate_int_range(level, parameter, 0, 9999)
         self._live_command({parameter: level}, camera)
 
@@ -387,15 +355,11 @@ class PTZControl:
         """Set the absolute brightness level."""
         self._set_level("brightness", level, camera)
 
-    def set_autofocus(
-        self, enabled: bool = True, *, camera: int | None = None
-    ) -> None:
+    def set_autofocus(self, enabled: bool = True, *, camera: int | None = None) -> None:
         """Enable or disable autofocus."""
         self._live_command({"autofocus": "on" if enabled else "off"}, camera)
 
-    def set_autoiris(
-        self, enabled: bool = True, *, camera: int | None = None
-    ) -> None:
+    def set_autoiris(self, enabled: bool = True, *, camera: int | None = None) -> None:
         """Enable or disable automatic iris control."""
         self._live_command({"autoiris": "on" if enabled else "off"}, camera)
 
@@ -427,9 +391,7 @@ class PTZControl:
             params["home"] = "yes"
         self._config_command(params, camera)
 
-    def rename_preset_no(
-        self, number: int, new_name: str, *, camera: int | None = None
-    ) -> None:
+    def rename_preset_no(self, number: int, new_name: str, *, camera: int | None = None) -> None:
         """Rename a numbered server preset."""
         number = validate_int_range(number, "preset_number", 1)
         self._config_command(
@@ -437,22 +399,16 @@ class PTZControl:
             camera,
         )
 
-    def remove_preset_name(
-        self, name: str, *, camera: int | None = None
-    ) -> None:
+    def remove_preset_name(self, name: str, *, camera: int | None = None) -> None:
         """Remove a server preset by name."""
         self._config_command({"removeserverpresetname": self._name(name)}, camera)
 
-    def remove_preset_no(
-        self, number: int, *, camera: int | None = None
-    ) -> None:
+    def remove_preset_no(self, number: int, *, camera: int | None = None) -> None:
         """Remove a server preset by number."""
         number = validate_int_range(number, "preset_number", 1)
         self._config_command({"removeserverpresetno": number}, camera)
 
-    def set_device_preset(
-        self, number: int, *, camera: int | None = None
-    ) -> None:
+    def set_device_preset(self, number: int, *, camera: int | None = None) -> None:
         """Store the current position as a device-specific preset."""
         number = validate_int_range(number, "preset_number", 1)
         self._config_command({"setdevicepreset": number}, camera)
@@ -472,7 +428,5 @@ class PTZControl:
         if preset_name is not None:
             params["setserverpresetname"] = self._name(preset_name)
         if preset_number is not None:
-            params["setserverpresetno"] = validate_int_range(
-                preset_number, "preset_number", 1
-            )
+            params["setserverpresetno"] = validate_int_range(preset_number, "preset_number", 1)
         self._config_command(params, camera)

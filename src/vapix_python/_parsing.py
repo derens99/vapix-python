@@ -9,9 +9,7 @@ from numbers import Real
 from .exceptions import VapixResponseError
 
 _ERROR_LINE = re.compile(r"^(?:#\s*)?error(?::|\s+-)", re.IGNORECASE)
-_PRESET_HEADER = re.compile(
-    r"^preset\s+positions\s+for\s+camera\s+(\d+)\s*$", re.IGNORECASE
-)
+_PRESET_HEADER = re.compile(r"^preset\s+positions\s+for\s+camera\s+(\d+)\s*$", re.IGNORECASE)
 _PRESET_PREFIX = "presetposno"
 
 
@@ -68,9 +66,7 @@ def parse_preset_list(text: str, camera: int | None = None) -> dict[int, str]:
                 f"Invalid preset position index: {index_text!r}", body=text
             ) from exc
         if index <= 0:
-            raise VapixResponseError(
-                f"Invalid preset position index: {index_text!r}", body=text
-            )
+            raise VapixResponseError(f"Invalid preset position index: {index_text!r}", body=text)
 
         if not has_headers or camera is None or current_camera == camera:
             presets[index] = name.strip()

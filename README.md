@@ -1,5 +1,9 @@
 # vapix-python
 
+[![CI](https://github.com/derens99/vapix-python/actions/workflows/ci.yml/badge.svg)](https://github.com/derens99/vapix-python/actions/workflows/ci.yml)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 A Python wrapper for the [VAPIX API](https://developer.axis.com/vapix/) by Axis Communications, providing a clean, typed interface for controlling Axis network cameras.
 
 ## Features
@@ -132,13 +136,17 @@ except VapixResponseError as exc:
 The project uses [uv](https://docs.astral.sh/uv/) for dependency management:
 
 ```bash
-uv sync               # create .venv and install the package + dev dependencies
-uv run ruff check .   # lint
-uv run pytest         # run the test suite (no camera required)
-uv build              # build sdist and wheel
+uv sync --group dev          # create .venv and install package + dev tools
+uv run ruff check .          # lint
+uv run ruff format --check . # check formatting
+uv run mypy src              # type check
+uv run pytest                # run the test suite (no camera required)
+uv build                     # build sdist and wheel
 ```
 
-`pip install -e ".[dev]"` also works if you prefer plain pip.
+See [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md), and
+[SECURITY.md](SECURITY.md) for release notes, contributor guidelines, and
+security reporting.
 
 ## Migrating from 0.2.x to 0.3.0
 

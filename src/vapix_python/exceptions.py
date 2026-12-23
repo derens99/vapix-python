@@ -1,5 +1,7 @@
 """Exception types raised by the vapix-python library."""
 
+from __future__ import annotations
+
 import requests
 
 

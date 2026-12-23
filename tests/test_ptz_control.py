@@ -27,9 +27,7 @@ def test_live_command_uses_ptz_endpoint_and_base_arguments(api, fake_session):
     assert params["speed"] == 40
 
 
-def test_config_command_uses_ptzconfig_endpoint_and_base_arguments(
-    api, fake_session
-):
+def test_config_command_uses_ptzconfig_endpoint_and_base_arguments(api, fake_session):
     fake_session.queue()
 
     api.ptz.set_preset_name("Gate", camera=3)
@@ -168,9 +166,7 @@ def test_get_capabilities_returns_raw_info(api, fake_session):
         ("Error: preset is read-only", "set_home", {}),
     ],
 )
-def test_http_200_vapix_error_bodies_are_rejected(
-    api, fake_session, body, method, kwargs
-):
+def test_http_200_vapix_error_bodies_are_rejected(api, fake_session, body, method, kwargs):
     fake_session.queue(body)
 
     with pytest.raises(VapixResponseError, match="PTZ command rejected") as error:
@@ -252,9 +248,7 @@ def test_center_area_direction_home_and_speed_commands(api, fake_session):
         ("goto_device_preset", (7,), "gotodevicepreset", 7),
     ],
 )
-def test_preset_recall_uses_live_endpoint(
-    api, fake_session, method, arguments, parameter, value
-):
+def test_preset_recall_uses_live_endpoint(api, fake_session, method, arguments, parameter, value):
     fake_session.queue()
 
     result = getattr(api.ptz, method)(*arguments, speed=60)
@@ -274,9 +268,7 @@ def test_preset_recall_uses_live_endpoint(
         ("set_brightness", 4000, "brightness"),
     ],
 )
-def test_optical_level_commands_return_none(
-    api, fake_session, method, level, parameter
-):
+def test_optical_level_commands_return_none(api, fake_session, method, level, parameter):
     fake_session.queue()
 
     assert getattr(api.ptz, method)(level) is None
@@ -380,9 +372,7 @@ def test_continuous_speed_validation(api, value):
 
 
 @pytest.mark.parametrize("level", [-1, 10000])
-@pytest.mark.parametrize(
-    "method", ["set_iris", "set_focus", "set_zoom", "set_brightness"]
-)
+@pytest.mark.parametrize("method", ["set_iris", "set_focus", "set_zoom", "set_brightness"])
 def test_optical_level_validation(api, method, level):
     with pytest.raises(ValueError):
         getattr(api.ptz, method)(level)

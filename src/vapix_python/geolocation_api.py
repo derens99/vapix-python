@@ -186,9 +186,7 @@ class GeolocationAPI:
         if text is not None:
             params["text"] = text
 
-        response = self.api._request_text(
-            "geolocation/set.cgi", method="POST", params=params
-        )
+        response = self.api._request_text("geolocation/set.cgi", method="POST", params=params)
         if response.lstrip().startswith("<"):
             root = _parse_xml(response)
             _raise_on_error(root, response)

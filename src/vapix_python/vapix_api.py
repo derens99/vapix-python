@@ -155,9 +155,7 @@ class VapixAPI:
             raise ValueError(f"Unsupported HTTP method: {method!r}")
 
         url = f"{self.base_url}/{endpoint.lstrip('/')}"
-        request_kwargs: dict[str, Any] = (
-            {"params": params} if method == "GET" else {"data": params}
-        )
+        request_kwargs: dict[str, Any] = {"params": params} if method == "GET" else {"data": params}
         try:
             response = self.session.request(method, url, timeout=self.timeout, **request_kwargs)
         except requests.RequestException as exc:
