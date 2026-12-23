@@ -88,6 +88,7 @@ class VapixAPI:
 
         self.ptz = PTZControl(self)
         self.geolocation = GeolocationAPI(self)
+        self._send_request = self._request_text
 
     # ------------------------------------------------------------------
     # Request plumbing
@@ -200,15 +201,6 @@ class VapixAPI:
     ) -> bytes:
         """Send a request and return its raw byte body."""
         return self._request(endpoint, method=method, params=params).content
-
-    def _send_request(
-        self,
-        endpoint: str,
-        method: str = "GET",
-        params: Mapping[str, Any] | None = None,
-    ) -> str:
-        """Compatibility alias for the pre-0.3 text transport."""
-        return self._request_text(endpoint, method=method, params=params)
 
     # ------------------------------------------------------------------
     # General device helpers
