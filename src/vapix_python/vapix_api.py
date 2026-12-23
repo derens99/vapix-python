@@ -88,7 +88,6 @@ class VapixAPI:
 
         self.ptz = PTZControl(self)
         self.geolocation = GeolocationAPI(self)
-        self._send_request = self._request_text
 
     # ------------------------------------------------------------------
     # Request plumbing

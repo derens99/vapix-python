@@ -64,6 +64,39 @@ def test_get_position_parses_official_namespaced_schema(api, fake_session):
     assert fake_session.last["url"].endswith("geolocation/get.cgi")
 
 
+def test_get_position_parses_official_sibling_metadata_layout(api, fake_session):
+    fake_session.queue(
+        """<?xml version="1.0" encoding="utf-8"?>
+<PositionResponse SchemaVersion="1.0">
+  <Success>
+    <GetSuccess>
+      <Location>
+        <Lat>55.718455642</Lat>
+        <Lng>013.220431302</Lng>
+        <Heading>15.0</Heading>
+      </Location>
+      <StandardDevPosition>0.5</StandardDevPosition>
+      <StandardDevHeading>1.2</StandardDevHeading>
+      <Text>Lund lab</Text>
+      <ValidPosition>true</ValidPosition>
+      <ValidHeading>true</ValidHeading>
+    </GetSuccess>
+  </Success>
+</PositionResponse>"""
+    )
+
+    assert api.geolocation.get_position() == GeoPosition(
+        lat=55.718455642,
+        lon=13.220431302,
+        heading=15.0,
+        valid_position=True,
+        valid_heading=True,
+        text="Lund lab",
+        std_dev_position=0.5,
+        std_dev_heading=1.2,
+    )
+
+
 def test_get_position_defaults_absent_optional_fields(api, fake_session):
     fake_session.queue(get_response("<Lat>1.5</Lat><Lng>-2.5</Lng>"))
 

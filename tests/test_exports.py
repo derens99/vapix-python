@@ -27,6 +27,8 @@ def test_package_includes_typing_marker() -> None:
 
 def test_legacy_send_request_shim_is_removed() -> None:
     assert not hasattr(VapixAPI, "_send_request")
+    with VapixAPI("cam.local", "root", "secret") as api:
+        assert not hasattr(api, "_send_request")
 
 
 def test_permission_error_has_distinct_hierarchy() -> None:

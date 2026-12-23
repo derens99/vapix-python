@@ -135,23 +135,32 @@ class GeolocationAPI:
         get_success = _find_descendant(root, "GetSuccess")
         if get_success is not None:
             location = _find_child(get_success, "Location")
-            values = location if location is not None else get_success
+            coords = location if location is not None else get_success
+            meta_fallback = get_success
         else:
             location = _find_descendant(root, "Location")
-            values = location if location is not None else root
+            coords = location if location is not None else root
+            meta_fallback = root
 
-        text_element = _find_child(values, "Text")
+        def meta_parent(name: str) -> ET.Element:
+            return coords if _find_child(coords, name) is not None else meta_fallback
+
+        text_element = _find_child(meta_parent("Text"), "Text")
         text = "" if text_element is None or text_element.text is None else text_element.text
 
         return GeoPosition(
-            lat=_required_float(values, "Lat", response),
-            lon=_required_float(values, "Lng", response),
-            heading=_optional_float(values, "Heading", response),
-            valid_position=_boolean(values, "ValidPosition", response),
-            valid_heading=_boolean(values, "ValidHeading", response),
+            lat=_required_float(coords, "Lat", response),
+            lon=_required_float(coords, "Lng", response),
+            heading=_optional_float(coords, "Heading", response),
+            valid_position=_boolean(meta_parent("ValidPosition"), "ValidPosition", response),
+            valid_heading=_boolean(meta_parent("ValidHeading"), "ValidHeading", response),
             text=text,
-            std_dev_position=_optional_float(values, "StandardDevPosition", response),
-            std_dev_heading=_optional_float(values, "StandardDevHeading", response),
+            std_dev_position=_optional_float(
+                meta_parent("StandardDevPosition"), "StandardDevPosition", response
+            ),
+            std_dev_heading=_optional_float(
+                meta_parent("StandardDevHeading"), "StandardDevHeading", response
+            ),
         )
 
     def set_position(

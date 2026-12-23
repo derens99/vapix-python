@@ -97,7 +97,7 @@ def test_request_bytes_returns_raw_body(api, fake_session):
 
 def test_transport_does_not_inject_extra_params(api, fake_session):
     fake_session.queue("ok")
-    api._send_request("geolocation/get.cgi")
+    api._request_text("geolocation/get.cgi")
     assert fake_session.last["params"] is None
 
 
