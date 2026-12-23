@@ -14,10 +14,36 @@ class VapixRequestError(VapixError, requests.RequestException):
     catches ``requests.RequestException`` keeps working.
     """
 
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        status_code: int | None = None,
+        url: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.url = url
+
 
 class VapixAuthenticationError(VapixRequestError):
-    """The camera rejected the request's credentials or privileges (HTTP 401/403)."""
+    """The camera rejected the supplied credentials (HTTP 401)."""
+
+
+class VapixPermissionError(VapixRequestError):
+    """The authenticated account lacks sufficient privileges (HTTP 403)."""
 
 
 class VapixResponseError(VapixError):
     """The camera returned a response that could not be parsed or reported an error."""
+
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        error_code: str | None = None,
+        body: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.error_code = error_code
+        self.body = body

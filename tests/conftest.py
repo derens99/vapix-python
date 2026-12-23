@@ -9,9 +9,15 @@ from vapix_python import VapixAPI
 
 
 class FakeResponse:
-    def __init__(self, text: str = "", status_code: int = 200):
+    def __init__(
+        self,
+        text: str = "",
+        status_code: int = 200,
+        content: bytes | None = None,
+    ) -> None:
         self.text = text
         self.status_code = status_code
+        self.content = text.encode("utf-8") if content is None else content
 
     def raise_for_status(self) -> None:
         if self.status_code >= 400:
@@ -28,6 +34,9 @@ class FakeSession:
 
     def queue(self, text: str = "", status_code: int = 200) -> None:
         self.responses.append(FakeResponse(text, status_code))
+
+    def queue_bytes(self, content: bytes, status_code: int = 200) -> None:
+        self.responses.append(FakeResponse(status_code=status_code, content=content))
 
     def request(self, method, url, timeout=None, params=None, data=None):
         self.requests.append(
