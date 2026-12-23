@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v4
       - name: Install uv
@@ -23,7 +23,12 @@ jobs:
         run: uv sync --group dev
       - name: Lint
         run: uv run ruff check .
+      - name: Format check
+        run: uv run ruff format --check .
+      - name: Type check
+        if: matrix.python-version != '3.9'
+        run: uv run mypy src
       - name: Test
-        run: uv run pytest
+        run: uv run pytest --cov=vapix_python --cov-report=term-missing --cov-fail-under=90
       - name: Build distribution
         run: uv build

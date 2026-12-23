@@ -1,229 +1,432 @@
-"""Pan/tilt/zoom control via the VAPIX ``com/ptz.cgi`` endpoint."""
+"""Pan/tilt/zoom control through the Axis VAPIX PTZ CGI endpoints."""
 
 from __future__ import annotations
 
 import time
 from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from ._parsing import parse_key_value
+from ._parsing import (
+    is_error_body,
+    parse_key_value,
+    parse_preset_list,
+    validate_finite_float,
+    validate_int_range,
+)
 from .exceptions import VapixResponseError
 
-if TYPE_CHECKING:  # imported for type hints only, avoids a circular import
+if TYPE_CHECKING:
     from .vapix_api import VapixAPI
 
 _PTZ_ENDPOINT = "com/ptz.cgi"
+_PTZ_CONFIG_ENDPOINT = "com/ptzconfig.cgi"
+
+
+@dataclass(frozen=True)
+class PTZPosition:
+    """Position and imaging state returned by a VAPIX position query."""
+
+    pan: float
+    tilt: float
+    zoom: float
+    autofocus: bool | None = None
+    autoiris: bool | None = None
+    focus: int | None = None
+    iris: int | None = None
+    brightness: int | None = None
+    raw: dict[str, str] = field(default_factory=dict, repr=False)
 
 
 class PTZControl:
-    """Pan-Tilt-Zoom control for an Axis camera."""
+    """Control an Axis camera's pan, tilt, zoom, presets, and optics."""
 
     def __init__(self, api: VapixAPI) -> None:
         self.api = api
 
-    def _command(self, params: Mapping[str, Any]) -> str:
-        """Send a ``ptz.cgi`` command with the standard base arguments.
-
-        ``ptz.cgi`` expects ``camera``/``html``/``timestamp`` on every call;
-        explicit ``params`` override the defaults. Some firmware reports
-        command failures as an ``Error: ...`` body with HTTP 200, so that is
-        surfaced as :class:`VapixResponseError` instead of being swallowed.
-        """
+    def _command(
+        self,
+        params: Mapping[str, Any],
+        *,
+        endpoint: str = _PTZ_ENDPOINT,
+    ) -> str:
+        """Send a command with the common PTZ CGI arguments."""
         payload: dict[str, Any] = {
             "camera": self.api.camera,
             "html": "no",
             "timestamp": int(time.time()),
         }
         payload.update(params)
-        resp = self.api._send_request(_PTZ_ENDPOINT, params=payload)
-        if resp.lstrip().startswith("Error"):
-            raise VapixResponseError(f"PTZ command rejected by camera: {resp.strip()}")
-        return resp
+        response = self.api._request_text(endpoint, method="GET", params=payload)
+        if error := is_error_body(response):
+            raise VapixResponseError(f"PTZ command rejected by camera: {error}", body=response)
+        return response
 
-    def _set_level(self, param: str, value: int, label: str) -> bool:
-        """Validate a 0-9999 level and send it as a single-parameter command."""
-        if not 0 <= value <= 9999:
-            raise ValueError(f"{label} must be between 0 and 9999.")
-        self._command({param: value})
-        return True
+    @staticmethod
+    def _with_camera(params: Mapping[str, Any], camera: int | None) -> dict[str, Any]:
+        payload = dict(params)
+        if camera is not None:
+            payload["camera"] = validate_int_range(camera, "camera", 1)
+        return payload
 
-    # ------------------------------------------------------------------
-    # Position queries
-    # ------------------------------------------------------------------
-    def get_current_position(self) -> tuple[float, float, float]:
-        """Get the current camera position.
+    @staticmethod
+    def _speed(speed: int | None) -> dict[str, int]:
+        if speed is None:
+            return {}
+        return {"speed": validate_int_range(speed, "speed", 1, 100)}
 
-        Returns:
-            Tuple of the current ``(pan, tilt, zoom)`` values.
+    @staticmethod
+    def _name(name: str, label: str = "preset name") -> str:
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError(f"{label} must be a non-empty string")
+        return name
 
-        Raises:
-            VapixResponseError: The camera response did not contain a position.
-        """
-        resp = self._command({"query": "position"})
-        values = parse_key_value(resp)
+    def _live_command(self, params: Mapping[str, Any], camera: int | None = None) -> str:
+        return self._command(self._with_camera(params, camera))
+
+    def _config_command(self, params: Mapping[str, Any], camera: int | None = None) -> str:
+        return self._command(self._with_camera(params, camera), endpoint=_PTZ_CONFIG_ENDPOINT)
+
+    # Queries
+    def get_position(self, *, camera: int | None = None) -> PTZPosition:
+        """Return the camera's current position and available imaging state."""
+        response = self._live_command({"query": "position"}, camera)
+        values = parse_key_value(response)
+
         try:
-            return float(values["pan"]), float(values["tilt"]), float(values["zoom"])
+            pan = validate_finite_float(float(values["pan"]), "pan")
+            tilt = validate_finite_float(float(values["tilt"]), "tilt")
+            zoom = validate_finite_float(float(values["zoom"]), "zoom")
         except (KeyError, ValueError) as exc:
             raise VapixResponseError(
-                f"Could not parse PTZ position from response: {resp!r}"
+                f"Could not parse PTZ position from response: {response!r}",
+                body=response,
             ) from exc
 
-    def get_current_ptz(self) -> str:
-        """Get the raw position query response as returned by the camera."""
-        return self._command({"query": "position"})
+        def optional_switch(key: str) -> bool | None:
+            if key not in values:
+                return None
+            normalized = values[key].strip().lower()
+            if normalized == "on":
+                return True
+            if normalized == "off":
+                return False
+            raise VapixResponseError(f"Invalid PTZ {key} value: {values[key]!r}", body=response)
 
-    def ptz_enabled(self, channel: int | None = None) -> str:
-        """Check whether PTZ is available.
+        def optional_integer(key: str) -> int | None:
+            if key not in values:
+                return None
+            try:
+                return int(values[key])
+            except ValueError as exc:
+                raise VapixResponseError(
+                    f"Invalid PTZ {key} value: {values[key]!r}", body=response
+                ) from exc
 
-        Args:
-            channel: The video channel to check. Defaults to the client's
-                configured camera number.
-
-        Returns:
-            The list of available PTZ commands, or an empty string if disabled.
-        """
-        params: dict[str, Any] = {"info": "1"}
-        if channel is not None:
-            params["camera"] = channel
-        return self._command(params)
-
-    # ------------------------------------------------------------------
-    # Movement
-    # ------------------------------------------------------------------
-    def absolute_move(self, pan: float, tilt: float, zoom: float, speed: float) -> None:
-        """Move the camera to an absolute position at the given speed."""
-        self._command({"pan": pan, "tilt": tilt, "zoom": zoom, "speed": speed})
-
-    def relative_move(self, pan: float, tilt: float, zoom: float, speed: float) -> None:
-        """Move the camera by a relative amount at the given speed."""
-        self._command({"rpan": pan, "rtilt": tilt, "rzoom": zoom, "speed": speed})
-
-    def continuous_move(self, pan_speed: int, tilt_speed: int, zoom_speed: int) -> None:
-        """Start continuous pan/tilt/zoom movement at the given speeds."""
-        self._command(
-            {
-                "continuouspantiltmove": f"{pan_speed},{tilt_speed}",
-                "continuouszoommove": zoom_speed,
-            }
+        return PTZPosition(
+            pan=pan,
+            tilt=tilt,
+            zoom=zoom,
+            autofocus=optional_switch("autofocus"),
+            autoiris=optional_switch("autoiris"),
+            focus=optional_integer("focus"),
+            iris=optional_integer("iris"),
+            brightness=optional_integer("brightness"),
+            raw=values,
         )
 
-    def continuous_pantilt(self, pan_speed: int, tilt_speed: int) -> None:
-        """Start continuous pan/tilt movement at the given speeds."""
-        self._command({"continuouspantiltmove": f"{pan_speed},{tilt_speed}"})
+    def get_limits(self, *, camera: int | None = None) -> dict[str, str]:
+        """Return the raw PTZ limit fields reported by the camera."""
+        return parse_key_value(self._live_command({"query": "limits"}, camera))
 
-    def continuous_zoom(self, zoom_speed: int) -> None:
-        """Start continuous zoom movement at the given speed."""
-        self._command({"continuouszoommove": zoom_speed})
+    def get_presets(self, *, camera: int | None = None) -> dict[int, str]:
+        """Return server presets for the selected camera."""
+        resolved_camera = self.api.camera
+        if camera is not None:
+            resolved_camera = validate_int_range(camera, "camera", 1)
+        response = self._live_command({"query": "presetposall", "camera": resolved_camera})
+        return parse_preset_list(response, camera=resolved_camera)
 
-    def continuous_focus(self, focus_speed: int) -> None:
-        """Start continuous focus movement at the given speed."""
-        self._command({"continuousfocusmove": focus_speed})
+    def get_speed(self, *, camera: int | None = None) -> int:
+        """Return the current movement speed."""
+        response = self._live_command({"query": "speed"}, camera)
+        values = parse_key_value(response)
+        raw_speed = values.get("speed", response.strip())
+        try:
+            return int(raw_speed)
+        except ValueError as exc:
+            raise VapixResponseError(
+                f"Could not parse PTZ speed from response: {response!r}",
+                body=response,
+            ) from exc
 
-    def continuous_iris(self, iris_speed: int) -> None:
-        """Start continuous iris movement at the given speed."""
-        self._command({"continuousirismove": iris_speed})
+    def get_capabilities(self, *, camera: int | None = None) -> str:
+        """Return the camera's raw PTZ capability description."""
+        return self._live_command({"info": 1}, camera)
 
-    def continuous_brightness(self, brightness_speed: int) -> None:
-        """Start continuous brightness adjustment at the given speed."""
-        self._command({"continuousbrightnessmove": brightness_speed})
+    # Movement
+    def absolute_move(
+        self,
+        pan: float | None = None,
+        tilt: float | None = None,
+        zoom: float | None = None,
+        *,
+        speed: int | None = None,
+        camera: int | None = None,
+    ) -> None:
+        """Move one or more axes to absolute positions."""
+        if pan is None and tilt is None and zoom is None:
+            raise ValueError("absolute_move requires pan, tilt, or zoom")
+        params: dict[str, Any] = self._speed(speed)
+        if pan is not None:
+            params["pan"] = validate_finite_float(pan, "pan")
+        if tilt is not None:
+            params["tilt"] = validate_finite_float(tilt, "tilt")
+        if zoom is not None:
+            params["zoom"] = validate_finite_float(zoom, "zoom")
+        self._live_command(params, camera)
 
-    def stop_move(self) -> None:
-        """Stop all pan/tilt and zoom movement."""
-        self._command({"continuouspantiltmove": "0,0", "continuouszoommove": "0"})
+    def relative_move(
+        self,
+        pan: float | None = None,
+        tilt: float | None = None,
+        zoom: float | None = None,
+        *,
+        speed: int | None = None,
+        camera: int | None = None,
+    ) -> None:
+        """Move one or more axes by relative offsets."""
+        if pan is None and tilt is None and zoom is None:
+            raise ValueError("relative_move requires pan, tilt, or zoom")
+        params: dict[str, Any] = self._speed(speed)
+        if pan is not None:
+            params["rpan"] = validate_finite_float(pan, "pan")
+        if tilt is not None:
+            params["rtilt"] = validate_finite_float(tilt, "tilt")
+        if zoom is not None:
+            params["rzoom"] = validate_finite_float(zoom, "zoom")
+        self._live_command(params, camera)
 
-    def center_move(self, x_pos: int, y_pos: int, speed: int) -> None:
-        """Center the view on the given image coordinates."""
-        self._command({"center": f"{x_pos},{y_pos}", "speed": speed})
+    def continuous_move(
+        self,
+        pan: int = 0,
+        tilt: int = 0,
+        zoom: int = 0,
+        *,
+        camera: int | None = None,
+    ) -> None:
+        """Start continuous pan, tilt, and zoom movement."""
+        pan = validate_int_range(pan, "pan", -100, 100)
+        tilt = validate_int_range(tilt, "tilt", -100, 100)
+        zoom = validate_int_range(zoom, "zoom", -100, 100)
+        self._live_command(
+            {
+                "continuouspantiltmove": f"{pan},{tilt}",
+                "continuouszoommove": zoom,
+            },
+            camera,
+        )
 
-    def area_zoom(self, x_pos: int, y_pos: int, zoom: int, speed: int) -> None:
-        """Center on the given image coordinates and zoom by the given factor."""
-        self._command({"areazoom": f"{x_pos},{y_pos},{zoom}", "speed": speed})
+    def continuous_pantilt(self, pan: int, tilt: int, *, camera: int | None = None) -> None:
+        """Start continuous pan and tilt movement."""
+        pan = validate_int_range(pan, "pan", -100, 100)
+        tilt = validate_int_range(tilt, "tilt", -100, 100)
+        self._live_command({"continuouspantiltmove": f"{pan},{tilt}"}, camera)
 
-    def move(self, position: str, speed: int) -> None:
-        """Move the camera to a named position (e.g. ``home``, ``up``, ``left``)."""
-        self._command({"move": position, "speed": speed})
+    def continuous_zoom(self, zoom: int, *, camera: int | None = None) -> None:
+        """Start continuous zoom movement."""
+        zoom = validate_int_range(zoom, "zoom", -100, 100)
+        self._live_command({"continuouszoommove": zoom}, camera)
 
-    def go_home(self, speed: int) -> None:
-        """Move the camera to the home position at the given speed."""
-        self._command({"move": "home", "speed": speed})
+    def continuous_focus(self, focus: int, *, camera: int | None = None) -> None:
+        """Start continuous focus movement."""
+        focus = validate_int_range(focus, "focus", -100, 100)
+        self._live_command({"continuousfocusmove": focus}, camera)
 
-    def set_move_speed(self, speed: int) -> None:
-        """Set the head speed used for moves.
+    def continuous_iris(self, iris: int, *, camera: int | None = None) -> None:
+        """Start continuous iris movement."""
+        iris = validate_int_range(iris, "iris", -100, 100)
+        self._live_command({"continuousirismove": iris}, camera)
 
-        Args:
-            speed: Speed between 0 and 100.
-        """
-        if not 0 <= speed <= 100:
-            raise ValueError("Speed must be between 0 and 100.")
-        self._command({"speed": speed})
+    def continuous_brightness(self, brightness: int, *, camera: int | None = None) -> None:
+        """Start continuous brightness adjustment."""
+        brightness = validate_int_range(brightness, "brightness", -100, 100)
+        self._live_command({"continuousbrightnessmove": brightness}, camera)
 
-    # ------------------------------------------------------------------
-    # Imaging settings
-    # ------------------------------------------------------------------
-    def set_iris(self, iris_level: int = 1750) -> bool:
-        """Set the iris to the given level (0-9999)."""
-        return self._set_level("iris", iris_level, "Iris level")
+    def stop(self, *, camera: int | None = None) -> None:
+        """Stop continuous pan, tilt, and zoom movement."""
+        self._live_command({"continuouspantiltmove": "0,0", "continuouszoommove": 0}, camera)
 
-    def set_focus(self, focus_level: int) -> bool:
-        """Set the focus to the given level (0-9999)."""
-        return self._set_level("focus", focus_level, "Focus level")
+    def center_move(
+        self,
+        x: int,
+        y: int,
+        *,
+        speed: int | None = None,
+        camera: int | None = None,
+    ) -> None:
+        """Center the view on image coordinates."""
+        self._live_command({"center": f"{x},{y}", **self._speed(speed)}, camera)
 
-    def set_zoom(self, zoom_level: int) -> bool:
-        """Set the zoom to the given level (0-9999)."""
-        return self._set_level("zoom", zoom_level, "Zoom level")
+    def area_zoom(
+        self,
+        x: int,
+        y: int,
+        zoom: int,
+        *,
+        speed: int | None = None,
+        camera: int | None = None,
+    ) -> None:
+        """Center on image coordinates and zoom by a relative factor."""
+        self._live_command({"areazoom": f"{x},{y},{zoom}", **self._speed(speed)}, camera)
 
-    def set_brightness(self, brightness_level: int) -> bool:
-        """Set the brightness to the given level (0-9999)."""
-        return self._set_level("brightness", brightness_level, "Brightness level")
+    def move(
+        self,
+        direction: str,
+        *,
+        speed: int | None = None,
+        camera: int | None = None,
+    ) -> None:
+        """Move in a named direction."""
+        direction = self._name(direction, "direction")
+        self._live_command({"move": direction, **self._speed(speed)}, camera)
 
-    def set_autofocus(self, enabled: bool = True) -> bool:
+    def go_home(self, *, speed: int | None = None, camera: int | None = None) -> None:
+        """Recall the home position."""
+        self._live_command({"move": "home", **self._speed(speed)}, camera)
+
+    def set_speed(self, speed: int, *, camera: int | None = None) -> None:
+        """Set the movement speed used by subsequent commands."""
+        speed = validate_int_range(speed, "speed", 1, 100)
+        self._live_command({"speed": speed}, camera)
+
+    # Preset recall
+    def goto_preset_name(
+        self,
+        name: str,
+        *,
+        speed: int | None = None,
+        camera: int | None = None,
+    ) -> None:
+        """Recall a server preset by name."""
+        name = self._name(name)
+        self._live_command({"gotoserverpresetname": name, **self._speed(speed)}, camera)
+
+    def goto_preset_no(
+        self,
+        number: int,
+        *,
+        speed: int | None = None,
+        camera: int | None = None,
+    ) -> None:
+        """Recall a server preset by number."""
+        number = validate_int_range(number, "preset_number", 1)
+        self._live_command({"gotoserverpresetno": number, **self._speed(speed)}, camera)
+
+    def goto_device_preset(
+        self,
+        number: int,
+        *,
+        speed: int | None = None,
+        camera: int | None = None,
+    ) -> None:
+        """Recall a device-specific preset."""
+        number = validate_int_range(number, "preset_number", 1)
+        self._live_command({"gotodevicepreset": number, **self._speed(speed)}, camera)
+
+    # Optical and imaging controls
+    def _set_level(self, parameter: str, level: int, camera: int | None = None) -> None:
+        level = validate_int_range(level, parameter, 0, 9999)
+        self._live_command({parameter: level}, camera)
+
+    def set_iris(self, level: int, *, camera: int | None = None) -> None:
+        """Set the absolute iris level."""
+        self._set_level("iris", level, camera)
+
+    def set_focus(self, level: int, *, camera: int | None = None) -> None:
+        """Set the absolute focus level."""
+        self._set_level("focus", level, camera)
+
+    def set_zoom(self, level: int, *, camera: int | None = None) -> None:
+        """Set the absolute zoom level."""
+        self._set_level("zoom", level, camera)
+
+    def set_brightness(self, level: int, *, camera: int | None = None) -> None:
+        """Set the absolute brightness level."""
+        self._set_level("brightness", level, camera)
+
+    def set_autofocus(self, enabled: bool = True, *, camera: int | None = None) -> None:
         """Enable or disable autofocus."""
-        self._command({"autofocus": "on" if enabled else "off"})
-        return True
+        self._live_command({"autofocus": "on" if enabled else "off"}, camera)
 
-    def set_autoiris(self, enabled: bool = True) -> bool:
-        """Enable or disable auto iris."""
-        self._command({"autoiris": "on" if enabled else "off"})
-        return True
+    def set_autoiris(self, enabled: bool = True, *, camera: int | None = None) -> None:
+        """Enable or disable automatic iris control."""
+        self._live_command({"autoiris": "on" if enabled else "off"}, camera)
 
-    # ------------------------------------------------------------------
-    # Presets
-    # ------------------------------------------------------------------
-    def set_current_preset_name(self, preset_name: str) -> bool:
-        """Save the current position as a named preset."""
-        self._command({"setserverpresetname": preset_name})
-        return True
+    # Preset and home configuration
+    def set_preset_name(
+        self,
+        name: str,
+        *,
+        home: bool = False,
+        camera: int | None = None,
+    ) -> None:
+        """Store the current position as a named server preset."""
+        params: dict[str, Any] = {"setserverpresetname": self._name(name)}
+        if home:
+            params["home"] = "yes"
+        self._config_command(params, camera)
 
-    def set_current_preset_no(self, preset_number: int) -> bool:
-        """Save the current position as a numbered preset."""
-        self._command({"setserverpresetno": preset_number})
-        return True
+    def set_preset_no(
+        self,
+        number: int,
+        *,
+        home: bool = False,
+        camera: int | None = None,
+    ) -> None:
+        """Store the current position as a numbered server preset."""
+        number = validate_int_range(number, "preset_number", 1)
+        params: dict[str, Any] = {"setserverpresetno": number}
+        if home:
+            params["home"] = "yes"
+        self._config_command(params, camera)
 
-    def rename_preset_number(self, preset_number: int, preset_name: str) -> bool:
-        """Rename the preset stored at ``preset_number`` to ``preset_name``."""
-        self._command({"renameserverpresetno": preset_number, "newname": preset_name})
-        return True
+    def rename_preset_no(self, number: int, new_name: str, *, camera: int | None = None) -> None:
+        """Rename a numbered server preset."""
+        number = validate_int_range(number, "preset_number", 1)
+        self._config_command(
+            {"renameserverpresetno": number, "newname": self._name(new_name)},
+            camera,
+        )
 
-    def set_home(self) -> bool:
-        """Set the current position as the home position."""
-        self._command({"home": "yes"})
-        return True
+    def remove_preset_name(self, name: str, *, camera: int | None = None) -> None:
+        """Remove a server preset by name."""
+        self._config_command({"removeserverpresetname": self._name(name)}, camera)
 
-    def remove_server_preset_name(self, preset_name: str) -> bool:
-        """Remove the preset with the given name."""
-        self._command({"removeserverpresetname": preset_name})
-        return True
+    def remove_preset_no(self, number: int, *, camera: int | None = None) -> None:
+        """Remove a server preset by number."""
+        number = validate_int_range(number, "preset_number", 1)
+        self._config_command({"removeserverpresetno": number}, camera)
 
-    def remove_server_preset_no(self, preset_number: int) -> bool:
-        """Remove the preset with the given number."""
-        self._command({"removeserverpresetno": preset_number})
-        return True
+    def set_device_preset(self, number: int, *, camera: int | None = None) -> None:
+        """Store the current position as a device-specific preset."""
+        number = validate_int_range(number, "preset_number", 1)
+        self._config_command({"setdevicepreset": number}, camera)
 
-    def set_device_preset(self, preset_number: int) -> bool:
-        """Save the current position as a device-specific preset number.
+    def set_home(
+        self,
+        *,
+        preset_name: str | None = None,
+        preset_number: int | None = None,
+        camera: int | None = None,
+    ) -> None:
+        """Set the current or selected server preset as home."""
+        if preset_name is not None and preset_number is not None:
+            raise ValueError("preset_name and preset_number are mutually exclusive")
 
-        Bypasses the presetpos interface and stores the preset directly in the
-        device; on some devices this triggers a device-specific special function.
-        """
-        self._command({"setdevicepreset": preset_number})
-        return True
+        params: dict[str, Any] = {"home": "yes"}
+        if preset_name is not None:
+            params["setserverpresetname"] = self._name(preset_name)
+        if preset_number is not None:
+            params["setserverpresetno"] = validate_int_range(preset_number, "preset_number", 1)
+        self._config_command(params, camera)
