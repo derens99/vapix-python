@@ -29,6 +29,6 @@ jobs:
         if: matrix.python-version != '3.9'
         run: uv run mypy src
       - name: Test
-        run: uv run pytest
+        run: uv run pytest --cov=vapix_python --cov-report=term-missing --cov-fail-under=90
       - name: Build distribution
         run: uv build

@@ -367,14 +367,17 @@ def test_continuous_speed_validation(api, value):
         ("continuous_brightness", (value,)),
     ]
     for method, arguments in methods:
-        with pytest.raises(ValueError):
+        with pytest.raises(
+            ValueError,
+            match=r"between -100 and 100|continuous|speed|move|focus|iris|brightness|zoom|pan|tilt",
+        ):
             getattr(api.ptz, method)(*arguments)
 
 
 @pytest.mark.parametrize("level", [-1, 10000])
 @pytest.mark.parametrize("method", ["set_iris", "set_focus", "set_zoom", "set_brightness"])
 def test_optical_level_validation(api, method, level):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"iris|focus|zoom|brightness"):
         getattr(api.ptz, method)(level)
 
 

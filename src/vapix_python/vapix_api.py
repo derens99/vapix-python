@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import re
+import time
 from collections.abc import Mapping
 from numbers import Real
 from types import TracebackType
@@ -23,6 +25,7 @@ from .geolocation_api import GeolocationAPI
 from .ptz_control import PTZControl
 
 _SUPPORTED_METHODS = frozenset({"GET", "POST"})
+logger = logging.getLogger(__name__)
 
 
 class VapixAPI:
@@ -156,10 +159,22 @@ class VapixAPI:
 
         url = f"{self.base_url}/{endpoint.lstrip('/')}"
         request_kwargs: dict[str, Any] = {"params": params} if method == "GET" else {"data": params}
+        started = time.monotonic()
         try:
             response = self.session.request(method, url, timeout=self.timeout, **request_kwargs)
         except requests.RequestException as exc:
+            logger.debug(
+                "%s %s failed after %.1fms", method, url, (time.monotonic() - started) * 1000
+            )
             raise VapixRequestError(f"Request to {url} failed: {exc}", url=url) from exc
+
+        logger.debug(
+            "%s %s -> HTTP %d (%.1fms)",
+            method,
+            url,
+            response.status_code,
+            (time.monotonic() - started) * 1000,
+        )
 
         if response.status_code == 401:
             raise VapixAuthenticationError(

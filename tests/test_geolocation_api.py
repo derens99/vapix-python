@@ -229,9 +229,18 @@ def test_set_position_formats_negative_longitude_and_includes_requested_fields(a
     ],
 )
 def test_set_position_validates_updates(api, fake_session, kwargs):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"field|lat|lon|heading"):
         api.geolocation.set_position(**kwargs)
     assert fake_session.requests == []
+
+
+def test_get_position_rejects_dtd_and_entity_declarations(api, fake_session):
+    body = '<!DOCTYPE foo [<!ENTITY xxe "secret">]><GeolocationResponse/>'
+    fake_session.queue(body)
+
+    with pytest.raises(VapixResponseError, match="forbidden DTD") as error:
+        api.geolocation.get_position()
+    assert error.value.body == body
 
 
 def test_set_position_preserves_xml_error_code(api, fake_session):

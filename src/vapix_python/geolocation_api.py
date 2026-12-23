@@ -48,9 +48,18 @@ def _find_descendant(elem: ET.Element, name: str) -> ET.Element | None:
     return next((child for child in elem.iter() if _local_name(child.tag) == name), None)
 
 
+_FORBIDDEN_XML_DECLARATIONS = ("<!doctype", "<!entity")
+
+
 def _parse_xml(text: str) -> ET.Element:
+    lowered = text.lower()
+    if any(token in lowered for token in _FORBIDDEN_XML_DECLARATIONS):
+        raise VapixResponseError(
+            "Geolocation XML contains forbidden DTD or entity declaration",
+            body=text,
+        )
     try:
-        return ET.fromstring(text)
+        return ET.fromstring(text)  # noqa: S314 - DTD/entity declarations rejected above
     except ET.ParseError as exc:
         raise VapixResponseError("Camera returned invalid geolocation XML", body=text) from exc
 

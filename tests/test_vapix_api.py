@@ -69,7 +69,7 @@ def test_invalid_init_does_not_create_session(monkeypatch, kwargs):
 
     monkeypatch.setattr("vapix_python.vapix_api.requests.Session", session)
     arguments = {"host": "cam.local", **kwargs}
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"host|port|timeout|camera|auth_method"):
         VapixAPI(arguments.pop("host"), "root", "secret", **arguments)
     assert calls == 0
 
@@ -113,7 +113,7 @@ def test_post_request_sends_form_data(api, fake_session):
 
 
 def test_unsupported_method_raises(api):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Unsupported HTTP method"):
         api._request("com/ptz.cgi", method="DELETE")
 
 
@@ -134,7 +134,7 @@ def test_permission_error_is_distinct_from_authentication_error():
 
 
 def test_network_error_has_url(api, fake_session):
-    def boom(*args, **kwargs):
+    def boom(*_args, **_kwargs):
         raise requests.ConnectionError("no route to host")
 
     fake_session.request = boom
@@ -188,7 +188,7 @@ def test_get_parameter_accepts_exact_or_rooted_name(api, fake_session, name, bod
 
 
 def test_get_parameter_validates_and_reports_missing(api, fake_session):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="name"):
         api.get_parameter(" ")
     fake_session.queue("root.Other=value")
     with pytest.raises(VapixResponseError, match="not present"):
@@ -209,9 +209,9 @@ def test_update_parameters_posts_values_and_converts_bools(api, fake_session):
 
 
 def test_update_parameters_validates_mapping_and_response(api, fake_session):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="non-empty mapping"):
         api.update_parameters({})
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="non-empty strings"):
         api.update_parameters({"": "bad"})
     fake_session.queue("# Error: update rejected")
     with pytest.raises(VapixResponseError, match="update rejected") as raised:
@@ -246,7 +246,7 @@ def test_get_snapshot_uses_configured_camera(api, fake_session):
     ],
 )
 def test_get_snapshot_validates_options(api, kwargs):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"camera|compression"):
         api.get_snapshot(**kwargs)
 
 
@@ -255,6 +255,14 @@ def test_credentials_available_but_repr_hides_password():
         assert api.user == "root"
         assert api.password == "secret"
         assert "secret" not in repr(api)
+
+
+def test_request_logs_debug_without_leaking_password(api, fake_session, caplog):
+    fake_session.queue("ok")
+    with caplog.at_level("DEBUG", logger="vapix_python"):
+        api._request_text("com/ptz.cgi")
+    assert "GET http://192.168.0.90/axis-cgi/com/ptz.cgi -> HTTP 200" in caplog.text
+    assert "secret" not in caplog.text
 
 
 def test_context_manager_closes_session(api, fake_session):

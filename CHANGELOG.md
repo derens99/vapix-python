@@ -14,7 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `VapixAPI.get_parameter()`, `VapixAPI.update_parameters()`, and `VapixAPI.get_snapshot()` (`jpg/image.cgi`).
 - `PTZPosition` and `GeoPosition` frozen dataclasses.
 - PTZ preset recall (`goto_preset_name`, `goto_preset_no`, `goto_device_preset`) and queries (`get_presets`, `get_limits`, `get_speed`, `get_capabilities`).
-- PEP 561 `py.typed` marker and `mypy` type checking in CI.
+- PEP 561 `py.typed` marker and `mypy --strict` type checking in CI.
+- Library `logging` (`NullHandler` at package root + redacted `DEBUG` HTTP tracing; no `print()`).
+- Enforced standards via Ruff (`T20`, `LOG`, `G`, `S`, `C4`, `PIE`, `RET`, `PT`, `ARG`, `PERF`, `RUF`), 90% coverage gate (`pytest-cov`), and `.pre-commit-config.yaml`.
 - Release workflow (PyPI Trusted Publishing on `v*` tags), Dependabot config, `CHANGELOG.md`, `CONTRIBUTING.md`, and `SECURITY.md`.
 
 ### Changed

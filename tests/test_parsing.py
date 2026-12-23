@@ -101,29 +101,29 @@ def test_parse_bool_rejects_other_values(value):
 def test_validate_finite_float_returns_float_and_checks_bounds():
     assert validate_finite_float(2, "level", minimum=1, maximum=3) == 2.0
     assert isinstance(validate_finite_float(2, "level"), float)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="level"):
         validate_finite_float(0, "level", minimum=1)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="level"):
         validate_finite_float(4, "level", maximum=3)
 
 
 @pytest.mark.parametrize("value", [True, "1", math.nan, math.inf, -math.inf])
 def test_validate_finite_float_rejects_non_finite_or_non_real(value):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="coordinate"):
         validate_finite_float(value, "coordinate")
 
 
 def test_validate_int_range_returns_int_and_checks_bounds():
     assert validate_int_range(2, "camera", 1, 3) == 2
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="camera"):
         validate_int_range(0, "camera", 1)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="camera"):
         validate_int_range(4, "camera", 1, 3)
 
 
 @pytest.mark.parametrize("value", [True, 1.0, "1"])
 def test_validate_int_range_rejects_bool_and_non_int(value):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="camera"):
         validate_int_range(value, "camera", 1)
 
 
@@ -161,5 +161,5 @@ def test_wgs84_formatters_clean_negative_zero():
     ],
 )
 def test_wgs84_formatters_reject_invalid_values(formatter, value):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"latitude|longitude"):
         formatter(value)
