@@ -97,12 +97,12 @@ api = VapixAPI(
     "cam.example.com",
     "root",
     "your-password",
-    port=8443,              # optional explicit port
-    secure=True,            # use HTTPS
-    verify_ssl=False,       # True, False, or a path to a CA bundle
+    port=8443,  # optional explicit port
+    secure=True,  # use HTTPS
+    verify_ssl=False,  # True, False, or a path to a CA bundle
     auth_method="digest",  # "digest" (default) or "basic"
-    timeout=(3, 10),        # seconds, or a (connect, read) tuple
-    camera=2,               # default camera/channel for endpoint calls
+    timeout=(3, 10),  # seconds, or a (connect, read) tuple
+    camera=2,  # default camera/channel for endpoint calls
 )
 ```
 
@@ -173,8 +173,8 @@ Import from the package root — the old CamelCase module paths were removed
 styles were used in one process):
 
 ```python
-from vapix_python.VapixAPI import VapixAPI   # 0.1.x — no longer works
-from vapix_python import VapixAPI            # 0.2.0 and later
+from vapix_python.VapixAPI import VapixAPI  # 0.1.x — no longer works
+from vapix_python import VapixAPI  # 0.2.0 and later
 ```
 
 Notable fixes in 0.2.0:
