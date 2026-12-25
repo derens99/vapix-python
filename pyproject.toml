@@ -1,6 +1,6 @@
 [build-system]
 # hatchling >= 1.27 is needed for the PEP 639 license / license-files fields
-requires = ["hatchling>=1.27"]
+requires = ["hatchling>=1.33.0"]
 build-backend = "hatchling.build"
 
 [project]
